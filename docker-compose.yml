@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aps
+      POSTGRES_USER: aps
+      POSTGRES_PASSWORD: aps_password
+    volumes:
+      - aps_db:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aps -d aps"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://aps:aps_password@db:5432/aps
+    ports: ["3001:3001"]
+    depends_on:
+      db:
+        condition: service_healthy
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["5173:80"]
+    depends_on: [backend]
+  bot:
+    build: ./backend
+    command: ["node", "src/bot.js"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://aps:aps_password@db:5432/aps
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  aps_db:
